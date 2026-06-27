@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quiz</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:       #0f1117;
+      --card:     #1a1d27;
+      --border:   #2a2d3a;
+      --accent:   #4f8ef7;
+      --correct:  #34c47c;
+      --wrong:    #f75f5f;
+      --text:     #e8eaf0;
+      --muted:    #7b7f94;
+      --radius:   14px;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    /* ── Progress bar ── */
+    #progress-wrap {
+      width: 100%;
+      max-width: 480px;
+      margin-bottom: 20px;
+    }
+    #progress-info {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+    #progress-bar {
+      height: 4px;
+      background: var(--border);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    #progress-fill {
+      height: 100%;
+      background: var(--accent);
+      border-radius: 99px;
+      transition: width 0.4s ease;
+      width: 0%;
+    }
+
+    /* ── Card ── */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px 24px;
+      width: 100%;
+      max-width: 480px;
+    }
+
+    #question-text {
+      font-size: 18px;
+      font-weight: 600;
+      line-height: 1.5;
+      margin-bottom: 24px;
+      color: var(--text);
+    }
+
+    /* ── Options ── */
+    .option {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 14px 16px;
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 10px;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+      user-select: none;
+    }
+    .option:active { opacity: 0.85; }
+    .option.selected {
+      border-color: var(--accent);
+      background: rgba(79,142,247,0.08);
+    }
+    .option.correct {
+      border-color: var(--correct);
+      background: rgba(52,196,124,0.08);
+    }
+    .option.wrong {
+      border-color: var(--wrong);
+      background: rgba(247,95,95,0.08);
+    }
+
+    .option-label {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 14px;
+      flex-shrink: 0;
+      transition: background 0.15s, color 0.15s;
+    }
+    .option.selected .option-label { background: var(--accent); color: #fff; }
+    .option.correct  .option-label { background: var(--correct); color: #fff; }
+    .option.wrong    .option-label { background: var(--wrong);   color: #fff; }
+
+    .option-text { font-size: 15px; line-height: 1.4; }
+
+    /* ── Explanation ── */
+    #explanation {
+      display: none;
+      margin-top: 16px;
+      padding: 12px 14px;
+      background: rgba(79,142,247,0.07);
+      border-left: 3px solid var(--accent);
+      border-radius: 8px;
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    /* ── Button ── */
+    #main-btn {
+      margin-top: 20px;
+      width: 100%;
+      padding: 15px;
+      border: none;
+      border-radius: 10px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+    #main-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+    #main-btn:not(:disabled):active { opacity: 0.8; }
+
+    /* ── Result screen ── */
+    #result-screen {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      width: 100%;
+      max-width: 480px;
+    }
+    .result-emoji { font-size: 64px; margin-bottom: 16px; }
+    .result-title { font-size: 24px; font-weight: 700; margin-bottom: 8px; }
+    .result-sub   { font-size: 15px; color: var(--muted); margin-bottom: 28px; }
+    .result-score {
+      font-size: 48px;
+      font-weight: 800;
+      color: var(--accent);
+      margin-bottom: 4px;
+    }
+    .result-label { font-size: 14px; color: var(--muted); margin-bottom: 32px; }
+
+    .stat-row {
+      display: flex;
+      gap: 12px;
+      width: 100%;
+      margin-bottom: 24px;
+    }
+    .stat-box {
+      flex: 1;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 12px;
+      text-align: center;
+    }
+    .stat-num  { font-size: 22px; font-weight: 700; }
+    .stat-name { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .stat-box.c .stat-num { color: var(--correct); }
+    .stat-box.w .stat-num { color: var(--wrong); }
+
+    #restart-btn {
+      width: 100%;
+      padding: 15px;
+      border: 1.5px solid var(--accent);
+      border-radius: 10px;
+      background: transparent;
+      color: var(--accent);
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    /* ── Loading ── */
+    #loading {
+      font-size: 15px;
+      color: var(--muted);
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+
+<div id="loading">⏳ Savollar yuklanmoqda...</div>
+
+<!-- Progress -->
+<div id="progress-wrap" style="display:none">
+  <div id="progress-info">
+    <span id="q-counter">1 / 10</span>
+    <span id="score-counter">0 ✅</span>
+  </div>
+  <div id="progress-bar"><div id="progress-fill"></div></div>
+</div>
+
+<!-- Question card -->
+<div class="card" id="quiz-card" style="display:none">
+  <div id="question-text"></div>
+  <div id="options-list"></div>
+  <div id="explanation"></div>
+  <button id="main-btn" disabled>Javobni yuborish</button>
+</div>
+
+<!-- Result screen -->
+<div id="result-screen">
+  <div class="result-emoji" id="result-emoji">🎉</div>
+  <div class="result-title" id="result-title">Barakalla!</div>
+  <div class="result-sub" id="result-sub">Test yakunlandi</div>
+  <div class="result-score" id="result-score">8/10</div>
+  <div class="result-label">to'g'ri javob</div>
+  <div class="stat-row">
+    <div class="stat-box c">
+      <div class="stat-num" id="stat-correct">0</div>
+      <div class="stat-name">To'g'ri</div>
+    </div>
+    <div class="stat-box w">
+      <div class="stat-num" id="stat-wrong">0</div>
+      <div class="stat-name">Noto'g'ri</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-num" id="stat-pct">0%</div>
+      <div class="stat-name">Foiz</div>
+    </div>
+  </div>
+  <button id="restart-btn">🔄 Qayta boshlash</button>
+</div>
+
+<script>
+const tg = window.Telegram.WebApp;
+tg.expand();
+tg.ready();
+
+let questions = [];
+let current = 0;
+let selected = null;
+let answered = false;
+let score = 0;
+const LABELS = ['A','B','C','D'];
+
+// ── Savollarni botdan olish ──────────────────────────────────────────────────
+// Bot initData orqali savollarni yuboradi
+function parseQuestions() {
+  try {
+    const raw = tg.initDataUnsafe?.start_param || null;
+    if (raw) {
+      return JSON.parse(decodeURIComponent(atob(raw)));
+    }
+  } catch(e) {}
+  return null;
+}
+
+function init() {
+  const parsed = parseQuestions();
+  if (parsed && parsed.length > 0) {
+    questions = parsed;
+    startQuiz();
+  } else {
+    // Demo savollar (test uchun)
+    questions = [
+      { type:'mcq', question:"O'zbekiston poytaxti qaysi shahar?", A:"Samarqand", B:"Buxoro", C:"Toshkent", D:"Namangan", answer:"C", explanation:"Toshkent 1930-yildan poytaxt." },
+      { type:'mcq', question:"5 × 8 = ?", A:"35", B:"40", C:"45", D:"50", answer:"B", explanation:"5 × 8 = 40" },
+      { type:'truefalse', question:"Yer Quyosh atrofida aylanadi.", answer:"True", explanation:"Yer bir yilda Quyosh atrofida to'liq aylanadi." },
+      { type:'mcq', question:"Python tilini kim yaratgan?", A:"Linus Torvalds", B:"Guido van Rossum", C:"James Gosling", D:"Bjarne Stroustrup", answer:"B", explanation:"Guido van Rossum 1991-yilda Python ni yaratgan." },
+      { type:'truefalse', question:"2 + 2 = 5", answer:"False", explanation:"2 + 2 = 4" },
+    ];
+    startQuiz();
+  }
+}
+
+function startQuiz() {
+  current = 0; score = 0; selected = null; answered = false;
+  document.getElementById('loading').style.display = 'none';
+  document.getElementById('result-screen').style.display = 'none';
+  document.getElementById('progress-wrap').style.display = 'block';
+  document.getElementById('quiz-card').style.display = 'block';
+  showQuestion();
+}
+
+// ── Savol ko'rsatish ─────────────────────────────────────────────────────────
+function showQuestion() {
+  const q = questions[current];
+  selected = null;
+  answered = false;
+
+  // Progress
+  document.getElementById('q-counter').textContent = `${current+1} / ${questions.length}`;
+  document.getElementById('score-counter').textContent = `${score} ✅`;
+  document.getElementById('progress-fill').style.width = `${(current / questions.length) * 100}%`;
+
+  // Savol matni
+  document.getElementById('question-text').textContent = q.question;
+
+  // Variantlar
+  const list = document.getElementById('options-list');
+  list.innerHTML = '';
+  let options = [];
+
+  if (q.type === 'truefalse') {
+    options = ["To'g'ri", "Noto'g'ri"];
+  } else {
+    ['A','B','C','D'].forEach(l => { if (q[l]) options.push(q[l]); });
+  }
+
+  options.forEach((opt, i) => {
+    const div = document.createElement('div');
+    div.className = 'option';
+    div.innerHTML = `
+      <div class="option-label">${LABELS[i]}</div>
+      <div class="option-text">${opt}</div>
+    `;
+    div.addEventListener('click', () => selectOption(i));
+    list.appendChild(div);
+  });
+
+  // Izoh va tugma
+  document.getElementById('explanation').style.display = 'none';
+  document.getElementById('explanation').textContent = '';
+  document.getElementById('main-btn').disabled = true;
+  document.getElementById('main-btn').textContent = 'Javobni yuborish';
+}
+
+// ── Variant tanlash ──────────────────────────────────────────────────────────
+function selectOption(idx) {
+  if (answered) return;
+  selected = idx;
+  document.querySelectorAll('.option').forEach((el, i) => {
+    el.classList.toggle('selected', i === idx);
+  });
+  document.getElementById('main-btn').disabled = false;
+}
+
+// ── Javob tekshirish ─────────────────────────────────────────────────────────
+function checkAnswer() {
+  if (selected === null || answered) return;
+  answered = true;
+
+  const q = questions[current];
+  let correctIdx = 0;
+
+  if (q.type === 'truefalse') {
+    const a = (q.answer || '').toLowerCase();
+    correctIdx = ['true','to\'g\'ri','ha','yes','1'].includes(a) ? 0 : 1;
+  } else {
+    const ans = (q.answer || '').toUpperCase();
+    correctIdx = LABELS.indexOf(ans);
+    if (correctIdx < 0) correctIdx = 0;
+  }
+
+  const isCorrect = selected === correctIdx;
+  if (isCorrect) score++;
+
+  document.querySelectorAll('.option').forEach((el, i) => {
+    el.classList.remove('selected');
+    if (i === correctIdx) el.classList.add('correct');
+    else if (i === selected && !isCorrect) el.classList.add('wrong');
+  });
+
+  if (q.explanation) {
+    const expEl = document.getElementById('explanation');
+    expEl.textContent = '💡 ' + q.explanation;
+    expEl.style.display = 'block';
+  }
+
+  const isLast = current === questions.length - 1;
+  const btn = document.getElementById('main-btn');
+  btn.disabled = false;
+  btn.textContent = isLast ? '📊 Natijalarni ko\'rish' : 'Keyingi savol →';
+}
+
+// ── Keyingi savol / natija ───────────────────────────────────────────────────
+function nextOrResult() {
+  if (!answered) { checkAnswer(); return; }
+
+  current++;
+  if (current < questions.length) {
+    showQuestion();
+  } else {
+    showResult();
+  }
+}
+
+function showResult() {
+  document.getElementById('progress-wrap').style.display = 'none';
+  document.getElementById('quiz-card').style.display = 'none';
+
+  const total = questions.length;
+  const wrong = total - score;
+  const pct = Math.round(score / total * 100);
+
+  let emoji = '😔', title = 'Mashq qiling!';
+  if (pct >= 90)      { emoji = '🏆'; title = 'Ajoyib natija!'; }
+  else if (pct >= 70) { emoji = '🎉'; title = 'Barakalla!'; }
+  else if (pct >= 50) { emoji = '👍'; title = 'Yaxshi!'; }
+
+  document.getElementById('result-emoji').textContent = emoji;
+  document.getElementById('result-title').textContent = title;
+  document.getElementById('result-sub').textContent = 'Test yakunlandi';
+  document.getElementById('result-score').textContent = `${score}/${total}`;
+  document.getElementById('stat-correct').textContent = score;
+  document.getElementById('stat-wrong').textContent = wrong;
+  document.getElementById('stat-pct').textContent = pct + '%';
+  document.getElementById('result-screen').style.display = 'flex';
+
+  // Natijani botga yuborish
+  tg.sendData(JSON.stringify({ score, total, pct }));
+}
+
+// ── Hodisalar ────────────────────────────────────────────────────────────────
+document.getElementById('main-btn').addEventListener('click', nextOrResult);
+document.getElementById('restart-btn').addEventListener('click', startQuiz);
+
+// Telegram back button
+tg.BackButton.onClick(() => tg.close());
+
+init();
+</script>
+</body>
+</html>
